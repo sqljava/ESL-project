@@ -2,6 +2,7 @@
 #include "timer.h"
 #include "nrf_gpio.h"
 #include "nrfx_gpiote.h"
+#include "nrf_log.h"
 
 #define BUTTON_PIN NRF_GPIO_PIN_MAP(1, 6)
 #define DEBOUNCE_MS 30U
@@ -80,6 +81,15 @@ void button_process(void)
 
     if (pressed)
     {
+        NRF_LOG_DEBUG("Button pressed");
+    }
+    else
+    {
+        NRF_LOG_DEBUG("Button released");
+    }
+
+    if (pressed)
+    {
         press_time = NRF_RTC1->COUNTER;
         return;
     }
@@ -101,6 +111,8 @@ void button_process(void)
         timer_stop(TIMER_DOUBLE_CLICK);
 
         double_clicked = true;
+
+        NRF_LOG_DEBUG("Double-click detected");
     }
     else
     {

@@ -5,8 +5,21 @@
 #include "led.h"
 #include "button.h"
 #include "color_picker.h"
+#include "nrf_log.h"
+#include "nrf_log_ctrl.h"
+#include "nrf_log_default_backends.h"
+#include "nrf_log_backend_usb.h"
+#include "app_error.h"
 
 extern uint32_t __isr_vector;
+
+static void logs_init(void)
+{
+    ret_code_t ret = NRF_LOG_INIT(NULL);
+    APP_ERROR_CHECK(ret);
+
+    NRF_LOG_DEFAULT_BACKENDS_INIT();
+}
 
 int main(void)
 {
@@ -16,6 +29,10 @@ int main(void)
 
     timers_init();
 
+    logs_init();
+
+    NRF_LOG_INFO("Workshop 5 started");
+
     if (!leds_init() || !button_init())
     {
         while (true) {}
@@ -23,19 +40,26 @@ int main(void)
 
     color_picker_init();
 
+    SCB->SCR |= SCB_SCR_SEVONPEND_Msk;
+    
     while (true)
     {
         button_process();
         color_picker_process();
 
-        __disable_irq();
+        LOG_BACKEND_USB_PROCESS();
 
-        if (!timers_pending())
+        if (!NRF_LOG_PROCESS())
         {
-            __DSB();
-            __WFI();
-        }
+            __disable_irq();
 
-        __enable_irq();
+            if (!timers_pending())
+            {
+                __DSB();
+                __WFE();
+            }
+
+            __enable_irq();
+        }
     }
 }

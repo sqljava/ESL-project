@@ -5,6 +5,7 @@
 #include "timer.h"
 #include "led.h"
 #include "hsv.h"
+#include "nrf_log.h"
 
 #define HOLD_MS 300U
 #define UPDATE_MS 50U
@@ -86,6 +87,11 @@ static void adjust_color(void)
     }
 
     update_color();
+
+    NRF_LOG_INFO("HSV: H=%u S=%u V=%u",
+             (uint32_t)hue,
+             (uint32_t)saturation,
+             (uint32_t)brightness);
 }
 
 static void indicator_init(void)
@@ -153,6 +159,25 @@ static void change_mode(void)
     current_mode =
         (input_mode_t)((current_mode + 1) % 4);
 
+    switch (current_mode)
+    {
+        case MODE_IDLE:
+            NRF_LOG_INFO("Mode: IDLE");
+            break;
+
+        case MODE_HUE:
+            NRF_LOG_INFO("Mode: HUE");
+            break;
+
+        case MODE_SATURATION:
+            NRF_LOG_INFO("Mode: SATURATION");
+            break;
+
+        case MODE_BRIGHTNESS:
+            NRF_LOG_INFO("Mode: BRIGHTNESS");
+            break;
+    }
+
     timer_stop(TIMER_ADJUSTMENT);
 
     adjustment_active = false;
@@ -197,6 +222,10 @@ void color_picker_init(void)
 {
     update_color();
     indicator_init();
+    NRF_LOG_INFO("Initial HSV: H=%u S=%u V=%u",
+             (uint32_t)hue,
+             (uint32_t)saturation,
+             (uint32_t)brightness);
 }
 
 void color_picker_process(void)
