@@ -38,6 +38,7 @@ SRC_FILES += \
   $(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_gpiote.c \
   $(SDK_ROOT)/modules/nrfx/mdk/system_nrf52840.c \
   $(PROJ_DIR)/src/timer.c \
+  $(PROJ_DIR)/src/storage.c \
 
 # Include folders common to all targets
 INC_FOLDERS += \
