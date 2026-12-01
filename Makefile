@@ -147,13 +147,12 @@ $(foreach target, $(TARGETS), $(call define_target, $(target)))
 
 dfu_package: $(DFU_PACKAGE)
 
-$(DFU_PACKAGE): $(OUTPUT_DIRECTORY)/nrf52840_xxaa.hex
+$(DFU_PACKAGE): $(OUTPUT_DIRECTORY)/nrf52840_xxaa.hex Makefile
 	@echo Creating DFU package: $(DFU_PACKAGE)
 	nrfutil pkg generate \
 	   --hw-version 52 \
 	   --application-version 1 \
-	   --sd-req 0x0,0x102 \
-	   --sd-id 0x102 \
+     --sd-req 0x0 \
 	   --application $< $@
 
 dfu: $(DFU_PACKAGE)

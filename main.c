@@ -1,6 +1,6 @@
 #include <stdbool.h>
 #include <stdint.h>
-
+#include "nrf.h"
 #include "nrfx_timer.h"
 #include "led.h"
 #include "button.h"
@@ -8,8 +8,9 @@
 
 #define TICK_INTERVAL_MS 10U
 
-static const nrfx_timer_t timer = NRFX_TIMER_INSTANCE(1);
+extern uint32_t __isr_vector;
 
+static const nrfx_timer_t timer = NRFX_TIMER_INSTANCE(1);
 static volatile uint32_t pending_ticks = 0;
 
 static void timer_handler(nrf_timer_event_t event_type,
@@ -36,9 +37,8 @@ static bool timer_init(void)
         return false;
     }
 
-    uint32_t ticks = nrfx_timer_ms_to_ticks(
-        &timer, TICK_INTERVAL_MS
-    );
+    uint32_t ticks =
+        nrfx_timer_ms_to_ticks(&timer, TICK_INTERVAL_MS);
 
     nrfx_timer_extended_compare(
         &timer,
@@ -55,6 +55,11 @@ static bool timer_init(void)
 
 int main(void)
 {
+    /* Relocate the interrupt vector table. */
+    SCB->VTOR = (uint32_t)&__isr_vector;
+    __DSB();
+    __ISB();
+
     if (!leds_init() || !button_init())
     {
         while (true) {}
