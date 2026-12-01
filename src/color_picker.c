@@ -1,16 +1,15 @@
 #include <stdbool.h>
 #include <stdint.h>
-
 #include "color_picker.h"
 #include "button.h"
+#include "timer.h"
 #include "led.h"
 #include "hsv.h"
 
-#define HUE_UPDATE_TICKS 5U
-#define HOLD_TICKS 30U
-
-#define HUE_BLINK_TICKS 50U
-#define SAT_BLINK_TICKS 10U
+#define HOLD_MS 300U
+#define UPDATE_MS 50U
+#define HUE_BLINK_MS 500U
+#define SAT_BLINK_MS 100U
 
 static input_mode_t current_mode = MODE_IDLE;
 
@@ -18,68 +17,18 @@ static float hue = 25.2f;
 static float saturation = 100.0f;
 static float brightness = 100.0f;
 
-static uint8_t blink_counter = 0;
-static uint8_t hold_counter = 0;
-static uint8_t update_counter = 0;
-
 static bool indicator_on = false;
 static bool saturation_increasing = false;
 static bool brightness_increasing = false;
 
+static bool adjustment_active = false;
+
 static void update_color(void)
 {
-    rgb_color_t color = hsv_to_rgb(
-        hue, saturation, brightness
-    );
+    rgb_color_t color =
+        hsv_to_rgb(hue, saturation, brightness);
 
     led_set_rgb(color);
-}
-
-static void change_mode(void)
-{
-    current_mode = (input_mode_t)(
-        (current_mode + 1) % 4
-    );
-
-    blink_counter = 0;
-    hold_counter = 0;
-    update_counter = 0;
-    indicator_on = false;
-}
-
-static void indicator_tick(void)
-{
-    uint8_t toggle_ticks = 0;
-
-    switch (current_mode)
-    {
-        case MODE_IDLE:
-            indicator_on = false;
-            break;
-
-        case MODE_HUE:
-            toggle_ticks = HUE_BLINK_TICKS;
-            break;
-
-        case MODE_SATURATION:
-            toggle_ticks = SAT_BLINK_TICKS;
-            break;
-
-        case MODE_BRIGHTNESS:
-            indicator_on = true;
-            break;
-    }
-
-    if (toggle_ticks > 0)
-    {
-        if (++blink_counter >= toggle_ticks)
-        {
-            blink_counter = 0;
-            indicator_on = !indicator_on;
-        }
-    }
-
-    led_set_indicator(indicator_on);
 }
 
 static void adjust_percentage(float *value,
@@ -123,15 +72,13 @@ static void adjust_color(void)
         case MODE_SATURATION:
             adjust_percentage(
                 &saturation,
-                &saturation_increasing
-            );
+                &saturation_increasing);
             break;
 
         case MODE_BRIGHTNESS:
             adjust_percentage(
                 &brightness,
-                &brightness_increasing
-            );
+                &brightness_increasing);
             break;
 
         case MODE_IDLE:
@@ -141,42 +88,124 @@ static void adjust_color(void)
     update_color();
 }
 
-static void adjustment_tick(void)
+static void indicator_init(void)
+{
+    timer_stop(TIMER_INDICATOR);
+
+    indicator_on = false;
+
+    switch (current_mode)
+    {
+        case MODE_IDLE:
+            break;
+
+        case MODE_HUE:
+            timer_start(
+                TIMER_INDICATOR,
+                HUE_BLINK_MS);
+            break;
+
+        case MODE_SATURATION:
+            timer_start(
+                TIMER_INDICATOR,
+                SAT_BLINK_MS);
+            break;
+
+        case MODE_BRIGHTNESS:
+            indicator_on = true;
+            break;
+    }
+
+    led_set_indicator(indicator_on);
+}
+
+static void indicator_process(void)
+{
+    if (!timer_expired(TIMER_INDICATOR))
+    {
+        return;
+    }
+
+    uint32_t interval;
+
+    if (current_mode == MODE_HUE)
+    {
+        interval = HUE_BLINK_MS;
+    }
+    else if (current_mode == MODE_SATURATION)
+    {
+        interval = SAT_BLINK_MS;
+    }
+    else
+    {
+        return;
+    }
+
+    indicator_on = !indicator_on;
+
+    led_set_indicator(indicator_on);
+
+    timer_start(TIMER_INDICATOR, interval);
+}
+
+static void change_mode(void)
+{
+    current_mode =
+        (input_mode_t)((current_mode + 1) % 4);
+
+    timer_stop(TIMER_ADJUSTMENT);
+
+    adjustment_active = false;
+
+    indicator_init();
+}
+
+static void adjustment_process(void)
 {
     if (!button_is_pressed() ||
         current_mode == MODE_IDLE)
     {
-        hold_counter = 0;
-        update_counter = 0;
+        if (adjustment_active)
+        {
+            timer_stop(TIMER_ADJUSTMENT);
+            adjustment_active = false;
+        }
+
         return;
     }
 
-    if (hold_counter < HOLD_TICKS)
+    if (!adjustment_active)
     {
-        ++hold_counter;
+        adjustment_active = true;
+
+        timer_start(TIMER_ADJUSTMENT, HOLD_MS);
+
         return;
     }
 
-    if (++update_counter >= HUE_UPDATE_TICKS)
+    if (timer_expired(TIMER_ADJUSTMENT))
     {
-        update_counter = 0;
         adjust_color();
+
+        timer_start(
+            TIMER_ADJUSTMENT,
+            UPDATE_MS);
     }
 }
 
 void color_picker_init(void)
 {
     update_color();
-    led_set_indicator(false);
+    indicator_init();
 }
 
-void color_picker_tick(void)
+void color_picker_process(void)
 {
-    if (button_double_click_tick())
+    if (button_double_clicked())
     {
         change_mode();
     }
 
-    indicator_tick();
-    adjustment_tick();
+    indicator_process();
+    adjustment_process();
 }

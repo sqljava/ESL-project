@@ -1,104 +1,124 @@
-#include <stdint.h>
 #include "button.h"
+#include "timer.h"
 #include "nrf_gpio.h"
 #include "nrfx_gpiote.h"
 
 #define BUTTON_PIN NRF_GPIO_PIN_MAP(1, 6)
-#define DEBOUNCE_TICKS 3U
-#define DOUBLE_CLICK_TICKS 30U
-#define MAX_CLICK_TICKS 25U
+#define DEBOUNCE_MS 30U
+#define DOUBLE_CLICK_MS 300U
+#define MAX_CLICK_MS 250U
 
-static volatile bool raw_pressed;
-static bool candidate;
 static bool stable_pressed;
-static uint8_t stable_ticks;
 static bool first_click_pending;
-static uint8_t click_age;
-static uint8_t press_ticks;
+static bool double_clicked;
 
-static void button_event_handler(nrfx_gpiote_pin_t pin,
-                                 nrf_gpiote_polarity_t action)
+static uint32_t press_time;
+
+static void button_event_handler(
+    nrfx_gpiote_pin_t pin,
+    nrf_gpiote_polarity_t action)
 {
     (void)pin;
     (void)action;
-    raw_pressed = (nrf_gpio_pin_read(BUTTON_PIN) == 0);
+
+    timer_start(TIMER_DEBOUNCE, DEBOUNCE_MS);
 }
 
 bool button_init(void)
 {
-    if (nrfx_gpiote_init() != NRFX_SUCCESS) return false;
-    nrfx_gpiote_in_config_t config = NRFX_GPIOTE_CONFIG_IN_SENSE_TOGGLE(true);
-    config.pull = NRF_GPIO_PIN_PULLUP;
-    if (nrfx_gpiote_in_init(BUTTON_PIN, &config, button_event_handler) != NRFX_SUCCESS)
+    if (nrfx_gpiote_init() != NRFX_SUCCESS)
+    {
         return false;
-    raw_pressed = (nrf_gpio_pin_read(BUTTON_PIN) == 0);
-    candidate = raw_pressed;
-    stable_pressed = raw_pressed;
-    stable_ticks = 0;
+    }
+
+    nrfx_gpiote_in_config_t config =
+        NRFX_GPIOTE_CONFIG_IN_SENSE_TOGGLE(true);
+
+    config.pull = NRF_GPIO_PIN_PULLUP;
+
+    if (nrfx_gpiote_in_init(
+            BUTTON_PIN,
+            &config,
+            button_event_handler) != NRFX_SUCCESS)
+    {
+        return false;
+    }
+
+    stable_pressed =
+        (nrf_gpio_pin_read(BUTTON_PIN) == 0);
+
     first_click_pending = false;
-    click_age = 0;
-    press_ticks = 0;
+    double_clicked = false;
+    press_time = NRF_RTC1->COUNTER;
+
     nrfx_gpiote_in_event_enable(BUTTON_PIN, true);
+
     return true;
 }
 
-bool button_double_click_tick(void)
+void button_process(void)
 {
-    bool raw = raw_pressed;
-
-    if (stable_pressed && press_ticks < 255U)
-    {
-        ++press_ticks;
-    }
-
-    if (first_click_pending &&
-        ++click_age > DOUBLE_CLICK_TICKS)
+    if (timer_expired(TIMER_DOUBLE_CLICK))
     {
         first_click_pending = false;
     }
 
-    if (raw != candidate)
+    if (!timer_expired(TIMER_DEBOUNCE))
     {
-        candidate = raw;
-        stable_ticks = 0;
-        return false;
+        return;
     }
 
-    if (stable_ticks < DEBOUNCE_TICKS)
+    bool pressed =
+        (nrf_gpio_pin_read(BUTTON_PIN) == 0);
+
+    if (pressed == stable_pressed)
     {
-        ++stable_ticks;
+        return;
     }
 
-    if (stable_ticks < DEBOUNCE_TICKS ||
-        candidate == stable_pressed)
+    stable_pressed = pressed;
+
+    if (pressed)
     {
-        return false;
+        press_time = NRF_RTC1->COUNTER;
+        return;
     }
 
-    stable_pressed = candidate;
+    uint32_t duration =
+        (NRF_RTC1->COUNTER - press_time)
+        & 0xFFFFFFU;
 
-    if (stable_pressed)
-    {
-        press_ticks = 0;
-        return false;
-    }
-
-    if (press_ticks > MAX_CLICK_TICKS)
+    if (duration > (32768U * MAX_CLICK_MS / 1000U))
     {
         first_click_pending = false;
-        return false;
+        timer_stop(TIMER_DOUBLE_CLICK);
+        return;
     }
 
     if (first_click_pending)
     {
         first_click_pending = false;
-        return true;
+        timer_stop(TIMER_DOUBLE_CLICK);
+
+        double_clicked = true;
     }
+    else
+    {
+        first_click_pending = true;
 
-    first_click_pending = true;
-    click_age = 0;
+        timer_start(
+            TIMER_DOUBLE_CLICK,
+            DOUBLE_CLICK_MS);
+    }
+}
 
-    return false;
+bool button_double_clicked(void)
+{
+    bool result = double_clicked;
+
+    double_clicked = false;
+
+    return result;
 }
 
 bool button_is_pressed(void)
