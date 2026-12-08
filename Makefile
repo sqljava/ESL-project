@@ -36,6 +36,8 @@ SRC_FILES += \
   $(SDK_ROOT)/components/libraries/timer/drv_rtc.c \
   $(PROJ_DIR)/main.c \
   $(PROJ_DIR)/src/button.c \
+  $(PROJ_DIR)/src/led.c \
+  $(PROJ_DIR)/src/hsv.c \
 
 # Include folders common to all targets
 INC_FOLDERS += \
