@@ -325,3 +325,24 @@ void color_picker_process(void)
     indicator_process();
     adjustment_process();
 }
+
+rgb_color_t color_picker_set_hsv(float h, float s, float v)
+{
+    hue = (h == 360.0f) ? 0.0f : h;
+    saturation = s;
+    brightness = v;
+
+    rgb_color_t rgb =
+        hsv_to_rgb(hue, saturation, brightness);
+
+    led_set_rgb(rgb);
+
+    return rgb;
+}
+
+void color_picker_set_rgb(rgb_color_t rgb)
+{
+    rgb_to_hsv(rgb, &hue, &saturation, &brightness);
+
+    led_set_rgb(rgb);
+}

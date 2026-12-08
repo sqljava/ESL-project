@@ -12,4 +12,7 @@ typedef struct
 
 rgb_color_t hsv_to_rgb(float h, float s, float v);
 
+void rgb_to_hsv(rgb_color_t rgb,
+                float *h, float *s, float *v);
+
 #endif
