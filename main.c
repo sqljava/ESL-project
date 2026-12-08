@@ -4,7 +4,7 @@
 #include "app_error.h"
 #include "button.h"
 #include "led.h"
-#include "hsv.h"
+#include "color_picker.h"
 
 extern uint32_t __isr_vector;
 
@@ -30,31 +30,10 @@ int main(void)
         APP_ERROR_CHECK(NRF_ERROR_INTERNAL);
     }
 
-    float hue = 25.2f;
-
-    led_set_rgb(hsv_to_rgb(hue, 100.0f, 100.0f));
+    color_picker_init();
 
     while (1)
     {
-        if (button_double_clicked())
-        {
-            hue += 60.0f;
-
-            if (hue >= 360.0f)
-            {
-                hue -= 360.0f;
-            }
-
-            led_set_rgb(
-                hsv_to_rgb(hue, 100.0f, 100.0f)
-            );
-        }
-
-        __disable_irq();
-
-        __DSB();
-        __WFI();
-
-        __enable_irq();
+        color_picker_process();
     }
 }

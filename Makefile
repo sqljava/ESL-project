@@ -38,6 +38,7 @@ SRC_FILES += \
   $(PROJ_DIR)/src/button.c \
   $(PROJ_DIR)/src/led.c \
   $(PROJ_DIR)/src/hsv.c \
+  $(PROJ_DIR)/src/color_picker.c \
 
 # Include folders common to all targets
 INC_FOLDERS += \
