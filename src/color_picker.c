@@ -2,15 +2,22 @@
 #include <stdint.h>
 #include "color_picker.h"
 #include "button.h"
-#include "timer.h"
+#include "app_timer.h"
+#include "app_error.h"
 #include "led.h"
 #include "hsv.h"
 #include "nrf_log.h"
 
-#define HOLD_MS 300U
-#define UPDATE_MS 50U
-#define HUE_BLINK_MS 500U
-#define SAT_BLINK_MS 100U
+#define HOLD_MS       300U
+#define UPDATE_MS      50U
+#define HUE_BLINK_MS  500U
+#define SAT_BLINK_MS  100U
+
+APP_TIMER_DEF(m_adjustment_timer);
+APP_TIMER_DEF(m_indicator_timer);
+
+static volatile bool adjustment_due;
+static volatile bool indicator_due;
 
 static input_mode_t current_mode = MODE_IDLE;
 
@@ -18,18 +25,42 @@ static float hue = 25.2f;
 static float saturation = 100.0f;
 static float brightness = 100.0f;
 
-static bool indicator_on = false;
-static bool saturation_increasing = false;
-static bool brightness_increasing = false;
+static bool indicator_on;
+static bool saturation_increasing;
+static bool brightness_increasing;
+static bool adjustment_active;
 
-static bool adjustment_active = false;
+static void adjustment_handler(void *p_context)
+{
+    (void)p_context;
+    adjustment_due = true;
+}
+
+static void indicator_handler(void *p_context)
+{
+    (void)p_context;
+    indicator_due = true;
+}
+
+static bool take_event(volatile bool *event)
+{
+    uint32_t primask = __get_PRIMASK();
+
+    __disable_irq();
+
+    bool result = *event;
+    *event = false;
+
+    __set_PRIMASK(primask);
+
+    return result;
+}
 
 static void update_color(void)
 {
-    rgb_color_t color =
-        hsv_to_rgb(hue, saturation, brightness);
-
-    led_set_rgb(color);
+    led_set_rgb(
+        hsv_to_rgb(hue, saturation, brightness)
+    );
 }
 
 static void adjust_percentage(float *value,
@@ -73,13 +104,15 @@ static void adjust_color(void)
         case MODE_SATURATION:
             adjust_percentage(
                 &saturation,
-                &saturation_increasing);
+                &saturation_increasing
+            );
             break;
 
         case MODE_BRIGHTNESS:
             adjust_percentage(
                 &brightness,
-                &brightness_increasing);
+                &brightness_increasing
+            );
             break;
 
         case MODE_IDLE:
@@ -89,15 +122,18 @@ static void adjust_color(void)
     update_color();
 
     NRF_LOG_INFO("HSV: H=%u S=%u V=%u",
-             (uint32_t)hue,
-             (uint32_t)saturation,
-             (uint32_t)brightness);
+                 (uint32_t)hue,
+                 (uint32_t)saturation,
+                 (uint32_t)brightness);
 }
 
 static void indicator_init(void)
 {
-    timer_stop(TIMER_INDICATOR);
+    APP_ERROR_CHECK(
+        app_timer_stop(m_indicator_timer)
+    );
 
+    indicator_due = false;
     indicator_on = false;
 
     switch (current_mode)
@@ -106,15 +142,23 @@ static void indicator_init(void)
             break;
 
         case MODE_HUE:
-            timer_start(
-                TIMER_INDICATOR,
-                HUE_BLINK_MS);
+            APP_ERROR_CHECK(
+                app_timer_start(
+                    m_indicator_timer,
+                    APP_TIMER_TICKS(HUE_BLINK_MS),
+                    NULL
+                )
+            );
             break;
 
         case MODE_SATURATION:
-            timer_start(
-                TIMER_INDICATOR,
-                SAT_BLINK_MS);
+            APP_ERROR_CHECK(
+                app_timer_start(
+                    m_indicator_timer,
+                    APP_TIMER_TICKS(SAT_BLINK_MS),
+                    NULL
+                )
+            );
             break;
 
         case MODE_BRIGHTNESS:
@@ -127,31 +171,17 @@ static void indicator_init(void)
 
 static void indicator_process(void)
 {
-    if (!timer_expired(TIMER_INDICATOR))
+    if (!take_event(&indicator_due))
     {
         return;
     }
 
-    uint32_t interval;
-
-    if (current_mode == MODE_HUE)
+    if (current_mode == MODE_HUE ||
+        current_mode == MODE_SATURATION)
     {
-        interval = HUE_BLINK_MS;
+        indicator_on = !indicator_on;
+        led_set_indicator(indicator_on);
     }
-    else if (current_mode == MODE_SATURATION)
-    {
-        interval = SAT_BLINK_MS;
-    }
-    else
-    {
-        return;
-    }
-
-    indicator_on = !indicator_on;
-
-    led_set_indicator(indicator_on);
-
-    timer_start(TIMER_INDICATOR, interval);
 }
 
 static void change_mode(void)
@@ -159,30 +189,33 @@ static void change_mode(void)
     current_mode =
         (input_mode_t)((current_mode + 1) % 4);
 
+    APP_ERROR_CHECK(
+        app_timer_stop(m_adjustment_timer)
+    );
+
+    adjustment_due = false;
+    adjustment_active = false;
+
+    indicator_init();
+
     switch (current_mode)
     {
         case MODE_IDLE:
             NRF_LOG_INFO("Mode: IDLE");
             break;
-
+    
         case MODE_HUE:
             NRF_LOG_INFO("Mode: HUE");
             break;
-
+    
         case MODE_SATURATION:
             NRF_LOG_INFO("Mode: SATURATION");
             break;
-
+    
         case MODE_BRIGHTNESS:
             NRF_LOG_INFO("Mode: BRIGHTNESS");
             break;
     }
-
-    timer_stop(TIMER_ADJUSTMENT);
-
-    adjustment_active = false;
-
-    indicator_init();
 }
 
 static void adjustment_process(void)
@@ -192,8 +225,12 @@ static void adjustment_process(void)
     {
         if (adjustment_active)
         {
-            timer_stop(TIMER_ADJUSTMENT);
+            APP_ERROR_CHECK(
+                app_timer_stop(m_adjustment_timer)
+            );
+
             adjustment_active = false;
+            adjustment_due = false;
         }
 
         return;
@@ -202,30 +239,53 @@ static void adjustment_process(void)
     if (!adjustment_active)
     {
         adjustment_active = true;
+        adjustment_due = false;
 
-        timer_start(TIMER_ADJUSTMENT, HOLD_MS);
+        APP_ERROR_CHECK(
+            app_timer_start(
+                m_adjustment_timer,
+                APP_TIMER_TICKS(HOLD_MS),
+                NULL
+            )
+        );
 
         return;
     }
 
-    if (timer_expired(TIMER_ADJUSTMENT))
+    if (take_event(&adjustment_due))
     {
         adjust_color();
 
-        timer_start(
-            TIMER_ADJUSTMENT,
-            UPDATE_MS);
+        APP_ERROR_CHECK(
+            app_timer_start(
+                m_adjustment_timer,
+                APP_TIMER_TICKS(UPDATE_MS),
+                NULL
+            )
+        );
     }
 }
 
 void color_picker_init(void)
 {
+    APP_ERROR_CHECK(
+        app_timer_create(
+            &m_adjustment_timer,
+            APP_TIMER_MODE_SINGLE_SHOT,
+            adjustment_handler
+        )
+    );
+
+    APP_ERROR_CHECK(
+        app_timer_create(
+            &m_indicator_timer,
+            APP_TIMER_MODE_REPEATED,
+            indicator_handler
+        )
+    );
+
     update_color();
     indicator_init();
-    NRF_LOG_INFO("Initial HSV: H=%u S=%u V=%u",
-             (uint32_t)hue,
-             (uint32_t)saturation,
-             (uint32_t)brightness);
 }
 
 void color_picker_process(void)
