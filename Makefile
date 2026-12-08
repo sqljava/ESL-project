@@ -98,6 +98,10 @@ CFLAGS += -fno-builtin -fshort-enums
 CFLAGS += -DAPP_TIMER_V2
 CFLAGS += -DAPP_TIMER_V2_RTC1_ENABLED
 
+# USB CLI configuration
+ESTC_USB_CLI_ENABLED ?= 1
+CFLAGS += -DESTC_USB_CLI_ENABLED=$(ESTC_USB_CLI_ENABLED)
+
 # C++ flags common to all targets
 CXXFLAGS += $(OPT)
 # Assembler flags common to all targets

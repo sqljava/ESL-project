@@ -37,7 +37,9 @@ int main(void)
 
     logs_init();
 
-    cli_init();
+    #if ESTC_USB_CLI_ENABLED
+        cli_init();
+    #endif
 
     usb_start();
 
@@ -63,7 +65,12 @@ int main(void)
     
         usb_process();
     
-        bool cli_busy = cli_process();
+        bool cli_busy = false;
+    
+    #if ESTC_USB_CLI_ENABLED
+        cli_busy = cli_process();
+    #endif
+    
         bool log_busy = NRF_LOG_PROCESS();
     
         if (!cli_busy && !log_busy)
