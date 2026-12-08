@@ -1,22 +1,21 @@
-#include <stdbool.h>
-#include <stdint.h>
 #include "nrf.h"
-#include "timer.h"
-#include "led.h"
+#include "nrf_drv_clock.h"
+#include "app_timer.h"
+#include "app_error.h"
 #include "button.h"
+#include "led.h"
 #include "color_picker.h"
+
 #include "nrf_log.h"
 #include "nrf_log_ctrl.h"
 #include "nrf_log_default_backends.h"
 #include "nrf_log_backend_usb.h"
-#include "app_error.h"
 
 extern uint32_t __isr_vector;
 
 static void logs_init(void)
 {
-    ret_code_t ret = NRF_LOG_INIT(NULL);
-    APP_ERROR_CHECK(ret);
+    APP_ERROR_CHECK(NRF_LOG_INIT(NULL));
 
     NRF_LOG_DEFAULT_BACKENDS_INIT();
 }
@@ -27,39 +26,40 @@ int main(void)
     __DSB();
     __ISB();
 
-    timers_init();
+    APP_ERROR_CHECK(nrf_drv_clock_init());
+
+    nrf_drv_clock_lfclk_request(NULL);
+
+    APP_ERROR_CHECK(app_timer_init());
 
     logs_init();
 
     NRF_LOG_INFO("Workshop 5 started");
 
-    if (!leds_init() || !button_init())
+    if (!leds_init())
     {
-        while (true) {}
+        APP_ERROR_CHECK(NRF_ERROR_INTERNAL);
+    }
+
+    if (!button_init())
+    {
+        APP_ERROR_CHECK(NRF_ERROR_INTERNAL);
     }
 
     color_picker_init();
 
     SCB->SCR |= SCB_SCR_SEVONPEND_Msk;
-    
-    while (true)
+
+    while (1)
     {
-        button_process();
         color_picker_process();
 
         LOG_BACKEND_USB_PROCESS();
 
         if (!NRF_LOG_PROCESS())
         {
-            __disable_irq();
-
-            if (!timers_pending())
-            {
-                __DSB();
-                __WFE();
-            }
-
-            __enable_irq();
+            __DSB();
+            __WFE();
         }
     }
 }
