@@ -7,6 +7,7 @@
 #include "led.h"
 #include "hsv.h"
 #include "nrf_log.h"
+#include "storage.h"
 
 #define HOLD_MS       300U
 #define UPDATE_MS      50U
@@ -198,6 +199,18 @@ static void change_mode(void)
 
     indicator_init();
 
+    if (current_mode == MODE_IDLE)
+    {
+        if (storage_save(hue, saturation, brightness))
+        {
+            NRF_LOG_INFO("Color saved");
+        }
+        else
+        {
+            NRF_LOG_ERROR("Failed to save color");
+        }
+    }
+
     switch (current_mode)
     {
         case MODE_IDLE:
@@ -283,6 +296,20 @@ void color_picker_init(void)
             indicator_handler
         )
     );
+
+    if (storage_load(&hue, &saturation, &brightness))
+    {
+        NRF_LOG_INFO("Saved color loaded");
+    }
+    else
+    {
+        NRF_LOG_INFO("Using default color");
+    }
+
+    NRF_LOG_INFO("Initial HSV: H=%u S=%u V=%u",
+             (uint32_t)hue,
+             (uint32_t)saturation,
+             (uint32_t)brightness);
 
     update_color();
     indicator_init();
