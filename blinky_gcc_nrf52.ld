@@ -6,7 +6,6 @@ GROUP(-lgcc -lc -lnosys)
 MEMORY
 {
   FLASH (rx) : ORIGIN = 0x1000, LENGTH = 0x7E000
-  STORAGE (r) : ORIGIN = 0x7F000, LENGTH = 0x1000
   RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 0x20000
 }
 
