@@ -7,6 +7,7 @@
 #include "led.h"
 #include "color_picker.h"
 #include "usb.h"
+#include "cli.h"
 
 #include "nrf_log.h"
 #include "nrf_log_ctrl.h"
@@ -36,6 +37,8 @@ int main(void)
 
     logs_init();
 
+    cli_init();
+
     usb_start();
 
     NRF_LOG_INFO("Workshop 7 started");
@@ -57,10 +60,13 @@ int main(void)
     while (1)
     {
         color_picker_process();
-
+    
         usb_process();
-
-        if (!NRF_LOG_PROCESS())
+    
+        bool cli_busy = cli_process();
+        bool log_busy = NRF_LOG_PROCESS();
+    
+        if (!cli_busy && !log_busy)
         {
             __DSB();
             __WFE();

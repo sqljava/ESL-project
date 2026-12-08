@@ -41,6 +41,7 @@ SRC_FILES += \
   $(PROJ_DIR)/src/color_picker.c \
   $(PROJ_DIR)/src/storage.c \
   $(PROJ_DIR)/src/usb.c \
+  $(PROJ_DIR)/src/cli.c \
 
 # Include folders common to all targets
 INC_FOLDERS += \
