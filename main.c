@@ -2,39 +2,43 @@
 #include "nrf_drv_clock.h"
 #include "app_timer.h"
 #include "app_error.h"
+
 #include "button.h"
 #include "led.h"
 #include "color_picker.h"
+#include "usb.h"
 
 #include "nrf_log.h"
 #include "nrf_log_ctrl.h"
 #include "nrf_log_default_backends.h"
-#include "nrf_log_backend_usb.h"
 
 extern uint32_t __isr_vector;
 
 static void logs_init(void)
 {
     APP_ERROR_CHECK(NRF_LOG_INIT(NULL));
-
     NRF_LOG_DEFAULT_BACKENDS_INIT();
 }
 
 int main(void)
 {
     SCB->VTOR = (uint32_t)&__isr_vector;
+
     __DSB();
     __ISB();
 
     APP_ERROR_CHECK(nrf_drv_clock_init());
-
     nrf_drv_clock_lfclk_request(NULL);
 
     APP_ERROR_CHECK(app_timer_init());
 
+    usb_init();
+
     logs_init();
 
-    NRF_LOG_INFO("Workshop 5 started");
+    usb_start();
+
+    NRF_LOG_INFO("Workshop 7 started");
 
     if (!leds_init())
     {
@@ -54,7 +58,7 @@ int main(void)
     {
         color_picker_process();
 
-        LOG_BACKEND_USB_PROCESS();
+        usb_process();
 
         if (!NRF_LOG_PROCESS())
         {
