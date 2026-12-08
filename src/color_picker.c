@@ -198,7 +198,24 @@ static void change_mode(void)
 
     indicator_init();
 
-    NRF_LOG_INFO("Mode: %u", (uint32_t)current_mode);
+    switch (current_mode)
+    {
+        case MODE_IDLE:
+            NRF_LOG_INFO("Mode: IDLE");
+            break;
+    
+        case MODE_HUE:
+            NRF_LOG_INFO("Mode: HUE");
+            break;
+    
+        case MODE_SATURATION:
+            NRF_LOG_INFO("Mode: SATURATION");
+            break;
+    
+        case MODE_BRIGHTNESS:
+            NRF_LOG_INFO("Mode: BRIGHTNESS");
+            break;
+    }
 }
 
 static void adjustment_process(void)
